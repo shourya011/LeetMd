@@ -429,8 +429,9 @@ public final class MarkdownParser {
       // The "LeetCode:" line belonging to the numbered candidate just above (no fence between).
       if (!out.isEmpty()) {
         int lastLine = out.get(out.size() - 1).line();
+        final int currentLine = ln; // effectively-final copy for the lambda below
         boolean fenceBetween =
-            fences.stream().anyMatch(f -> f.openLine() > lastLine && f.openLine() < ln);
+            fences.stream().anyMatch(f -> f.openLine() > lastLine && f.openLine() < currentLine);
         if (!fenceBetween && ln - lastLine <= 10) {
           continue;
         }
