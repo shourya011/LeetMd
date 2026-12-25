@@ -73,8 +73,16 @@ public final class SlugResolver {
     if (title == null || title.isBlank()) {
       return Result.fail("Problem title is empty");
     }
-    String slug =
+    // Markdown links ("[2. Add Two Numbers](https://...)") slugify from their link TEXT only —
+    // keeping the target's letters would glue URL fragments into the slug.
+    String cleaned =
         title
+            .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
+            .replaceAll("\\]\\([^)]*\\)", "")
+            .replaceAll("^\\[", "")
+            .replaceAll("\\]$", "");
+    String slug =
+        cleaned
             .trim()
             .toLowerCase(Locale.ROOT)
             .replaceAll("[^\\p{L}\\p{N}\\s]+", "")

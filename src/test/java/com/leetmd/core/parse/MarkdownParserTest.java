@@ -312,6 +312,54 @@ class MarkdownParserTest {
   }
 
   @Test
+  void md35LeetCodeMarkdownLinkLineSuppliesTitleAndUrl() throws Exception {
+    // Regression (live run r-20261225-221922-816): the user's file writes the LeetCode reference
+    // as a markdown link — "LeetCode: [2. Add Two Numbers](https://.../add-two-numbers/)".
+    // Titles came out as "[2. Add Two" with slug "2-add-two" -> LeetCode 404. The link text
+    // (number stripped) is the title and the target is the problem URL.
+    ParseResult r =
+        parser.parse(
+            "# Collection\n\n1. Add Two Numbers\n\n"
+                + "LeetCode: [2. Add Two Numbers](https://leetcode.com/problems/add-two-numbers/)\n\n"
+                + "Java Solution\n\n```java\nclass Solution {}\n```\n");
+    assertEquals(1, r.problems().size(), r.diagnostics()::toString);
+    assertEquals("Add Two Numbers", r.problems().get(0).title());
+    assertTrue(
+        r.problems().get(0).metadata().stream()
+            .anyMatch(
+                m ->
+                    "problem-url".equals(m.canonicalKey())
+                        && m.value().endsWith("/problems/add-two-numbers/")),
+        "link target injected as Problem URL: " + r.problems().get(0).metadata());
+  }
+
+  @Test
+  void md36WrappedLeetCodeMarkdownLinkJoinsContinuationLine() throws Exception {
+    // Same link wrapped across two physical lines by the notes export:
+    // "LeetCode: [2. Add Two" / "Numbers](https://...)". The continuation must join before
+    // parsing or the title truncates to "[2. Add Two".
+    ParseResult r =
+        parser.parse(
+            "# Collection\n\n1. Add Two Numbers\n\n"
+                + "LeetCode: [2. Add Two\n"
+                + "Numbers](https://leetcode.com/problems/add-two-numbers/)\n\n"
+                + "Java Solution\n\n```java\nclass Solution {}\n```\n");
+    assertEquals(1, r.problems().size(), r.diagnostics()::toString);
+    assertEquals("Add Two Numbers", r.problems().get(0).title());
+  }
+
+  @Test
+  void md37NumberedHeadingMarkdownLinkWithoutLeetCodeLine() {
+    // Numbered heading that is itself a problem link (no separate "LeetCode:" line).
+    ParseResult r =
+        parser.parse(
+            "# Collection\n\n1. [Add Two Numbers](https://leetcode.com/problems/add-two-numbers/)\n\n"
+                + "```java\nclass Solution {}\n```\n");
+    assertEquals(1, r.problems().size(), r.diagnostics()::toString);
+    assertEquals("Add Two Numbers", r.problems().get(0).title());
+  }
+
+  @Test
   void languageMetadataIsCanonicalized() {
     ParseResult r =
         parser.parse(

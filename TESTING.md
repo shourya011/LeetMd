@@ -142,6 +142,10 @@ Full matrix (each = fixture + assertion), IDs referenced by Phase 2 tasks:
 | MD-32 | Numbered/`LeetCode:` markers inside a code fence | code stays opaque; no phantom problem |
 | MD-33 | Notes collection validation (live regression: invented slug → 404) | slugs `add-two-numbers`, `reverse-linked-list`, `linked-list-cycle`, `linked-list-cycle-ii`, `palindrome-linked-list`; all OK/Java; `W-SLUG-DERIVED` only |
 | MD-34 | `LeetCode: <url>` line in notes format | slug source = URL; no derivation warning |
+| MD-35 | `LeetCode: [2. Add Two Numbers](<url>)` markdown-link line | title = link text (number stripped); target injected as Problem URL |
+| MD-36 | Markdown link wrapped across two physical lines | continuation joined before parsing; full title recovered (regression: `[2. Add Two` → 404) |
+| MD-37 | Numbered heading that is itself a problem link (no `LeetCode:` line) | still one clean problem |
+| MD-38 | Wrapped-link validation | slug `add-two-numbers` from URL source; no `W-SLUG-DERIVED` |
 
 **Malformed-file pack (hostile input, §9 security):** MD-06/07/08 plus control characters
 (C0/C1), a 100 KB single line, deeply nested fences, HTML comments pretending to be metadata,

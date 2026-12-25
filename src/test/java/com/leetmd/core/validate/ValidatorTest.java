@@ -157,6 +157,27 @@ class ValidatorTest {
   }
 
   @Test
+  void md38WrappedLeetCodeLinkResolvesSlugFromUrl() {
+    // Regression (live run r-20261225-221922-816): with the markdown-link LeetCode line
+    // (wrapped across lines), the slug must come from the link target — "add-two-numbers",
+    // source URL — never "2-add-two" derived from the truncated "[2. Add Two" title.
+    Manifest m =
+        Pipeline.process(
+            "# Collection\n\n1. Add Two Numbers\n\n"
+                + "LeetCode: [2. Add Two\n"
+                + "Numbers](https://leetcode.com/problems/add-two-numbers/)\n\n"
+                + "Java Solution\n\n```java\nclass Solution {}\n```\n");
+    assertEquals(1, m.entries().size(), () -> "diagnostics: " + m.diagnostics());
+    ProblemEntry e = m.entries().get(0);
+    assertEquals("Add Two Numbers", e.title());
+    assertEquals("add-two-numbers", e.slug());
+    assertEquals(SlugResolver.Source.URL, e.slugSource());
+    assertFalse(e.slugDerived());
+    assertEquals(EntryStatus.OK, e.status());
+    assertFalse(Pipeline.hasCode(m, "W_SLUG_DERIVED"), Pipeline.codes(m)::toString);
+  }
+
+  @Test
   void difficultyRecognizedAndUnrecognized() {
     Manifest ok =
         Pipeline.process("# X\n" + URL + "Language: java\nDifficulty: Easy\n```java\na\n```\n");

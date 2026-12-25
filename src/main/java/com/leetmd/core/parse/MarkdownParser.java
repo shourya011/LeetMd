@@ -90,6 +90,9 @@ public final class MarkdownParser {
   private static final Pattern NUMBER_PREFIX =
       Pattern.compile("^(\\d+)\\s*[.)\\-:]?\\s+(.+)$");
 
+  /** Markdown link `[text](target)` — notes files often write the LeetCode reference as a link. */
+  private static final Pattern MD_LINK = Pattern.compile("\\[([^\\]]+)\\]\\(([^)]*)\\)");
+
   /** Result of a full parse: problems plus every diagnostic found. */
   public record ParseResult(List<ParsedProblem> problems, List<Diagnostic> diagnostics) {
 
@@ -404,7 +407,9 @@ public final class MarkdownParser {
       if (fenceLines.contains(ln)) {
         continue;
       }
-      String raw = lines[ln - 1];
+      // Join continuation line(s) when a markdown link wraps across lines
+      // ("LeetCode: [2. Add Two" + "Numbers](url)") — otherwise titles truncate mid-link.
+      String raw = joinedLine(lines, fenceLines, ln);
       Matcher numbered = NUMBERED_HEADING.matcher(raw);
       if (numbered.matches()) {
         String title = cleanTitle(numbered.group(1));
@@ -412,6 +417,9 @@ public final class MarkdownParser {
           continue;
         }
         LeetCodeRef ref = findLeetCodeRef(lines, fenceLines, ln);
+        if (ref == null) {
+          ref = refFromMarkdownLink(raw); // numbered heading that is itself a problem link
+        }
         if (ref == null) {
           continue; // numbered step in prose, not a problem heading
         }
@@ -483,10 +491,11 @@ public final class MarkdownParser {
       if (nonblank > 6) {
         return null;
       }
-      if (NUMBERED_HEADING.matcher(raw).matches()) {
+      String joined = joinedLine(lines, fenceLines, ln);
+      if (NUMBERED_HEADING.matcher(joined).matches()) {
         return null;
       }
-      LeetCodeRef ref = parseLeetCodeLine(raw);
+      LeetCodeRef ref = parseLeetCodeLine(joined);
       if (ref != null) {
         return ref;
       }
@@ -508,6 +517,12 @@ public final class MarkdownParser {
       return null;
     }
     rest = rest.replaceFirst("^[#:—*]+\\s*", "").trim();
+    // Markdown-link form: "LeetCode: [2. Add Two Numbers](https://...)" — text is the title
+    // (number stripped), target is the problem URL.
+    LeetCodeRef linkRef = refFromMarkdownLink(rest);
+    if (linkRef != null) {
+      return linkRef;
+    }
     String number = "";
     String title = rest;
     Matcher num = NUMBER_PREFIX.matcher(rest);
@@ -644,6 +659,72 @@ public final class MarkdownParser {
     return null;
   }
 
+  /**
+   * The line at {@code ln}, joined with following non-blank lines while a markdown-link bracket
+   * stays unbalanced — notes exports often wrap a link across lines ("LeetCode: [2. Add Two" /
+   * "Numbers](url)"). At most two continuation lines join; fence-interior lines never join.
+   */
+  private String joinedLine(String[] lines, Set<Integer> fenceLines, int ln) {
+    StringBuilder sb = new StringBuilder(lines[ln - 1]);
+    int cursor = ln;
+    int joins = 0;
+    while (countChar(sb, '[') > countChar(sb, ']') && joins < 2) {
+      int next = -1;
+      for (int k = cursor + 1; k <= Math.min(lines.length, cursor + 3); k++) {
+        if (fenceLines.contains(k)) {
+          break;
+        }
+        String candidate = lines[k - 1];
+        if (candidate.isBlank() || HTML_COMMENT_LINE.matcher(candidate).matches()) {
+          continue;
+        }
+        next = k;
+        break;
+      }
+      if (next < 0) {
+        break;
+      }
+      sb.append(' ').append(lines[next - 1].trim());
+      cursor = next;
+      joins++;
+    }
+    return sb.toString();
+  }
+
+  private static int countChar(CharSequence s, char c) {
+    int n = 0;
+    for (int i = 0; i < s.length(); i++) {
+      if (s.charAt(i) == c) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /** Ref from a markdown link in {@code raw}: link text (problem number stripped) + target URL. */
+  private LeetCodeRef refFromMarkdownLink(String raw) {
+    Matcher link = MD_LINK.matcher(raw);
+    if (!link.find()) {
+      return null;
+    }
+    String text = link.group(1).trim();
+    String target = link.group(2).trim();
+    Matcher num = NUMBER_PREFIX.matcher(text);
+    if (num.matches()) {
+      text = num.group(2).trim();
+    }
+    String url = null;
+    String low = target.toLowerCase(Locale.ROOT);
+    if (low.startsWith("http://") || low.startsWith("https://")) {
+      url = target.split("\\s+")[0];
+    }
+    String title = cleanTitle(text);
+    if (title.isBlank()) {
+      return null;
+    }
+    return new LeetCodeRef("", title, url);
+  }
+
   /** Strips ATX/emphasis decoration from a candidate title line. */
   private static String cleanTitle(String raw) {
     if (raw == null) {
@@ -652,6 +733,19 @@ public final class MarkdownParser {
     String t = raw.trim();
     t = t.replaceAll("^#{1,6}\\s*", "");
     t = t.replaceAll("\\s+#{1,6}$", "");
+    // Markdown-link remnants: "[text](url)" -> text; truncated "](" tails dropped;
+    // surrounding brackets of a bare "[text]" removed.
+    Matcher link = MD_LINK.matcher(t);
+    if (link.find()) {
+      t = link.group(1);
+    } else {
+      t = t.replaceAll("\\]\\([^)]*\\)$", "");
+      if (t.startsWith("[") && t.endsWith("]") && t.length() > 2) {
+        t = t.substring(1, t.length() - 1).trim();
+      } else if (t.startsWith("[")) {
+        t = t.substring(1).trim();
+      }
+    }
     boolean changed = true;
     while (changed && t.length() >= 2) {
       changed = false;
@@ -668,6 +762,7 @@ public final class MarkdownParser {
       }
     }
     t = t.replaceAll("\\s+", " ").trim();
+    t = t.replaceAll("^\\d+\\s*[.)]\\s+", ""); // leading problem number ("206. Reverse..." -> ...)
     if (t.endsWith(":")) {
       t = t.substring(0, t.length() - 1).trim();
     }

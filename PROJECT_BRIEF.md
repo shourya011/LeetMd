@@ -397,6 +397,11 @@ never split):
 5. **Slug** — a URL on the `LeetCode:` line
    (`LeetCode: https://leetcode.com/problems/<slug>/`) is used as the Problem URL (§8.4 URL
    source); otherwise the slug is derived from the title (§8.4 derivation, `W-SLUG-DERIVED`).
+   The `LeetCode:` reference may also be a markdown link
+   (`LeetCode: [2. Add Two Numbers](https://leetcode.com/problems/add-two-numbers/)`), possibly
+   wrapped across physical lines by the export: the link target is the Problem URL and the link
+   text (problem number stripped) is the title. Slug derivation (§8.4) likewise ignores markdown
+   link targets in titles.
 6. **Language** — the fence info string (§8.3) when present; otherwise a `<Language> Solution`
    (or `Solution in <Language>`) sub-heading before the fence; otherwise a collection-intro
    statement such as "Solutions are written in Java." before the first problem. The
