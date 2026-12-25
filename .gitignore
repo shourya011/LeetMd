@@ -5,6 +5,7 @@ target/
 logs/
 *.log
 *.jsonl
+!src/test/resources/fixtures/golden/*.jsonl
 
 # Never commit browser session data (security rule)
 browser-profile/

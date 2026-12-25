@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Language combobox fixture</title>
+<style>#options { display: none; } #options.open { display: block; }</style>
+</head>
+<body>
+  <div id="lang" role="combobox" aria-label="Select language">
+    <input id="langinput" value="Python3" readonly>
+  </div>
+  <ul id="options">
+    <li role="option">Java</li>
+    <li role="option">Python3</li>
+  </ul>
+  <textarea data-e2e="code-editor" id="editor" spellcheck="false"></textarea>
+  <script>
+    var lang = document.getElementById('lang');
+    var input = document.getElementById('langinput');
+    var options = document.getElementById('options');
+    lang.addEventListener('click', function () { options.classList.toggle('open'); });
+    options.querySelectorAll('[role="option"]').forEach(function (option) {
+      option.addEventListener('click', function () {
+        input.value = option.textContent;
+        options.classList.remove('open');
+      });
+    });
+  </script>
+</body>
+</html>

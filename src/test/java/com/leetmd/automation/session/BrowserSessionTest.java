@@ -112,12 +112,12 @@ class BrowserSessionTest {
 
   @Test
   void missingSystemChannelGivesActionableError() {
-    // Injected environment: no Chrome/Edge anywhere → chrome→msedge fallback must end in a
-    // clear BrowserLaunchException (portable test: works on machines that DO have browsers).
+    // Empty Windows install environment yields no candidates, independent of host-installed
+    // browsers → chrome→msedge fallback must end in a clear BrowserLaunchException.
     var ex =
         org.junit.jupiter.api.Assertions.assertThrows(
             BrowserLaunchException.class,
-            () -> BrowserSession.resolveChannel("chrome", "Linux", java.util.Map.of()));
+            () -> BrowserSession.resolveChannel("chrome", "Windows 11", java.util.Map.of()));
     assertTrue(ex.getMessage().contains("No supported browser found"), ex.getMessage());
     assertTrue(ex.getMessage().contains("chromium"), "must mention the channel switch option");
   }
@@ -135,7 +135,7 @@ class BrowserSessionTest {
     var ex =
         org.junit.jupiter.api.Assertions.assertThrows(
             BrowserLaunchException.class,
-            () -> BrowserSession.resolveChannel("", "Linux", java.util.Map.of()));
+            () -> BrowserSession.resolveChannel("", "Windows 11", java.util.Map.of()));
     assertTrue(ex.getMessage().contains("No supported browser found"));
   }
 }
