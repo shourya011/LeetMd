@@ -11,6 +11,7 @@ import com.leetmd.core.parse.MarkdownParser.ParseResult;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -219,6 +220,95 @@ class MarkdownParserTest {
             .orElseThrow()
             .value();
     assertEquals("see 10:30 note", notes);
+  }
+
+  @Test
+  void md28NotesCollectionSplitsIntoFiveProblems() throws Exception {
+    // Regression (live run r-20261225-220729-678): a study-notes collection (numbered headings
+    // + "LeetCode:" lines + one fence each, under a single collection H1) was parsed as ONE
+    // problem titled "LeetCode --- Linked List Problems" with an invented slug -> LeetCode 404,
+    // and every later fence warned W_EXTRA_CODE_IGNORED. It must split into 5 problems.
+    ParseResult r = fixture("linked-list-notes.md");
+    assertEquals(5, r.problems().size(), () -> "diagnostics: " + r.diagnostics());
+    assertEquals(
+        List.of(
+            "Add Two Numbers",
+            "Reverse Linked List",
+            "Linked List Cycle",
+            "Linked List Cycle II",
+            "Palindrome Linked List"),
+        r.problems().stream().map(ParsedProblem::title).toList());
+    assertFalse(r.hasErrors(), r.diagnostics()::toString);
+    assertFalse(
+        codes(r).contains("W_EXTRA_CODE_IGNORED"),
+        "each notes fence is its own problem's solution, not an extra: " + codes(r));
+    String[] markers = {
+      "add-two-numbers-marker",
+      "reverse-linked-list-marker",
+      "linked-list-cycle-marker",
+      "linked-list-cycle-ii-marker",
+      "palindrome-linked-list-marker"
+    };
+    for (int i = 0; i < markers.length; i++) {
+      assertTrue(
+          r.problems().get(i).solution().code().contains(markers[i]),
+          "problem " + i + " keeps its own fence: " + r.problems().get(i).solution().code());
+    }
+  }
+
+  @Test
+  void md29NotesLanguageRecoveredFromSolutionHeading() {
+    // Fence carries no info string: language comes from the "Java Solution" heading.
+    ParseResult r =
+        parser.parse(
+            "# Collection\n\n1. Two Sum\n\nLeetCode: 1. Two Sum\n\nJava Solution\n\n"
+                + "```\nclass Solution {}\n```\n");
+    assertEquals(1, r.problems().size(), r.diagnostics()::toString);
+    assertTrue(
+        r.problems().get(0).metadata().stream()
+            .anyMatch(m -> "language".equals(m.canonicalKey()) && "Java".equals(m.value())),
+        "language injected from solution heading: " + r.problems().get(0).metadata());
+  }
+
+  @Test
+  void md30NotesFileWithoutAnyH1Parses() {
+    // Plain-text exports may have no '#' headings at all (collection title is plain text).
+    ParseResult r =
+        parser.parse(
+            "LeetCode --- Linked List Problems\n\nSolutions are written in Java.\n\n"
+                + "1. Add Two Numbers\n\nLeetCode: 2. Add Two Numbers\n\nJava Solution\n\n"
+                + "```java\nclass Solution { A }\n```\n\n"
+                + "2. Reverse Linked List\n\nLeetCode: 206. Reverse Linked List\n\nJava Solution\n\n"
+                + "```java\nclass Solution { B }\n```\n");
+    assertEquals(2, r.problems().size(), r.diagnostics()::toString);
+    assertEquals("Add Two Numbers", r.problems().get(0).title());
+    assertEquals("Reverse Linked List", r.problems().get(1).title());
+    assertFalse(r.hasErrors(), r.diagnostics()::toString);
+  }
+
+  @Test
+  void md31NumberedApproachStepsDoNotSplitStandardSection() {
+    // Numbered steps inside a standard H1 section (no LeetCode line nearby) are prose, not
+    // problem headings — standard sectioning must be untouched.
+    ParseResult r =
+        parser.parse(
+            "# One\nLanguage: java\n## Approach\n1. First step.\n2. Second step.\n"
+                + "```java\nx\n```\n\n# Two\nLanguage: java\n```java\ny\n```\n");
+    assertEquals(2, r.problems().size());
+    assertEquals("One", r.problems().get(0).title());
+    assertTrue(r.problems().get(0).solution().code().contains("x"));
+  }
+
+  @Test
+  void md32NumberedMarkerInsideFenceDoesNotSplitNotes() {
+    // A numbered heading + "LeetCode:" line INSIDE a code fence is code, never a new problem.
+    ParseResult r =
+        parser.parse(
+            "# Collection\n\n1. Real Problem\n\nLeetCode: 1. Real Problem\n\nJava Solution\n\n"
+                + "```java\n// 1. Not A Problem\n// LeetCode: 999. Fake\nclass Solution {}\n```\n");
+    assertEquals(1, r.problems().size(), r.diagnostics()::toString);
+    assertEquals("Real Problem", r.problems().get(0).title());
+    assertTrue(r.problems().get(0).solution().code().contains("LeetCode: 999. Fake"));
   }
 
   @Test

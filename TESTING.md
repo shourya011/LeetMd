@@ -135,6 +135,13 @@ Full matrix (each = fixture + assertion), IDs referenced by Phase 2 tasks:
 | MD-25 | Unicode title + code (`Ω` emoji in comments) | round-trips byte-exact |
 | MD-26 | Level-2 headings inside section (`## Approach`) | not treated as new problem |
 | MD-27 | Metadata value containing colon (`Notes: see 10:30 note`) | value parsed after first colon |
+| MD-28 | Notes collection (numbered headings + `LeetCode:` lines, §8.10, fixture `linked-list-notes.md`) | 5 problems split; no `W-EXTRA-CODE-IGNORED`; per-problem fences kept |
+| MD-29 | Notes fence without info string under `Java Solution` heading | language recovered from the solution heading |
+| MD-30 | Notes file with no H1 anywhere (plain-text collection title) | problems parsed from numbered/`LeetCode:` candidates |
+| MD-31 | Numbered approach steps inside a standard H1 section | no split; standard sectioning unchanged |
+| MD-32 | Numbered/`LeetCode:` markers inside a code fence | code stays opaque; no phantom problem |
+| MD-33 | Notes collection validation (live regression: invented slug → 404) | slugs `add-two-numbers`, `reverse-linked-list`, `linked-list-cycle`, `linked-list-cycle-ii`, `palindrome-linked-list`; all OK/Java; `W-SLUG-DERIVED` only |
+| MD-34 | `LeetCode: <url>` line in notes format | slug source = URL; no derivation warning |
 
 **Malformed-file pack (hostile input, §9 security):** MD-06/07/08 plus control characters
 (C0/C1), a 100 KB single line, deeply nested fences, HTML comments pretending to be metadata,

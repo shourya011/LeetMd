@@ -192,6 +192,13 @@ Key rules (full normative spec in **`PROJECT_BRIEF.md §8`**):
 - Exactly one fenced code block per problem — that's the solution. Code is never executed
   locally; it is only inserted into the editor.
 - Optional `Difficulty:`, `Tags:`, `Notes:` lines are preserved.
+- **Study-notes collections also work** (spec `PROJECT_BRIEF §8.10`): a file with one
+  collection title/intro and numbered problems — `1. Add Two Numbers`, a `LeetCode: 2. Add Two
+  Numbers` line (or a full problem URL), then its fenced solution under a `Java Solution`
+  heading — is split into one problem per numbered heading. See `examples/linked-list-notes.md`.
+  Slugs are derived from each problem title (watch for the derived-slug warning in the preview);
+  when a fence has no language tag, the language is taken from the `... Solution` heading or the
+  collection intro ("Solutions are written in Java.").
 
 ---
 

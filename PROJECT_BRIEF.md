@@ -353,6 +353,58 @@ x = 1
 → `E-UNSUPPORTED-LANGUAGE` (fence info maps to nothing; no metadata).
 ````
 
+### 8.10 Notes-collection format (alternative sectioning)
+
+Study-notes exports (e.g. generated per-topic solution collections) may not use one H1 per
+problem. Such a document instead has a collection header/intro, then one block per problem: a
+numbered heading, a `LeetCode:` line, prose, a solution sub-heading, and one fenced code block:
+
+````markdown
+# LeetCode --- Linked List Problems
+
+Solutions are written in Java. ...
+
+1. Add Two Numbers
+
+LeetCode: 2. Add Two Numbers
+
+Approach
+...
+
+Java Solution
+
+```java
+class Solution { ... }
+```
+
+Complexity - Time: ...
+````
+
+Recognition rules (all boundaries anchored on AST fence spans per §8.1 — markers inside a fence
+never split):
+
+1. A **candidate start** is a numbered heading line (`1. Title`, `## 1. Title`,
+   `Problem 1: Title`) outside any fence that is followed within the next few non-blank lines by
+   a `LeetCode:` line, or a bare `LeetCode:` line outside any fence. A `LeetCode --- ...`
+   collection header (dash separator, no problem number) is not a candidate.
+2. A candidate counts only when a fenced code block follows it before the next candidate —
+   recap tables and numbered approach step-lists therefore never create problems.
+3. Notes sectioning replaces H1 sectioning when candidates exist and no H1 section fence
+   precedes the first candidate (mixed documents keep §8.1 sectioning so no standard problem is
+   dropped). Content before the first candidate is the preamble (§8.1 warning applies).
+4. **Title** — the title from the `LeetCode:` line when present (problem number stripped),
+   otherwise the numbered heading text.
+5. **Slug** — a URL on the `LeetCode:` line
+   (`LeetCode: https://leetcode.com/problems/<slug>/`) is used as the Problem URL (§8.4 URL
+   source); otherwise the slug is derived from the title (§8.4 derivation, `W-SLUG-DERIVED`).
+6. **Language** — the fence info string (§8.3) when present; otherwise a `<Language> Solution`
+   (or `Solution in <Language>`) sub-heading before the fence; otherwise a collection-intro
+   statement such as "Solutions are written in Java." before the first problem. The
+   `LeetCode:` line itself is recognized metadata (canonical key `leetcode`) and never raises
+   an unknown-key warning.
+7. Each notes section then follows §8.2 rules 4–5 unchanged: its first fence is the solution
+   (extra fences warn `W-EXTRA-CODE-IGNORED`), and all other validation is identical.
+
 ## 9. Functional requirements
 
 | ID | Requirement |

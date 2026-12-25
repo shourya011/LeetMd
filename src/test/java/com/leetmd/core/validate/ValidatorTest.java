@@ -112,6 +112,51 @@ class ValidatorTest {
   }
 
   @Test
+  void md33NotesCollectionEntriesHaveCorrectSlugs() throws Exception {
+    // Regression (live run r-20261225-220729-678): the linked-list study notes must yield the
+    // five real LeetCode slugs (add-two-numbers, not leetcode-linked-list-problems), all OK.
+    Manifest m =
+        Pipeline.processFile(Path.of("src/test/resources/fixtures/md/linked-list-notes.md"));
+    assertEquals(5, m.entries().size(), () -> "diagnostics: " + m.diagnostics());
+    assertEquals(
+        List.of(
+            "add-two-numbers",
+            "reverse-linked-list",
+            "linked-list-cycle",
+            "linked-list-cycle-ii",
+            "palindrome-linked-list"),
+        m.entries().stream().map(ProblemEntry::slug).toList());
+    for (ProblemEntry e : m.entries()) {
+      assertEquals(EntryStatus.OK, e.status(), e.title());
+      assertEquals("java", e.language(), e.title());
+      assertEquals("Java", e.leetCodeLabel(), e.title());
+      assertTrue(e.slugDerived(), "no URL in notes format — slug derived from problem title");
+    }
+    assertTrue(Pipeline.hasCode(m, "W_SLUG_DERIVED"), Pipeline.codes(m)::toString);
+    assertFalse(
+        Pipeline.hasCode(m, "W_EXTRA_CODE_IGNORED"),
+        "per-problem fences are solutions, not extras: " + Pipeline.codes(m));
+    assertFalse(m.hasErrors(), m.diagnostics()::toString);
+  }
+
+  @Test
+  void md34NotesLeetCodeUrlLineResolvesSlugFromUrl() {
+    // "LeetCode: <url>" in notes format supplies the URL (slug source URL, no derivation warning).
+    Manifest m =
+        Pipeline.process(
+            "# Study Collection\n\n1. Two Sum\n\n"
+                + "LeetCode: https://leetcode.com/problems/two-sum/\n\nJava Solution\n\n"
+                + "```java\nclass Solution {}\n```\n");
+    assertEquals(1, m.entries().size(), () -> "diagnostics: " + m.diagnostics());
+    ProblemEntry e = m.entries().get(0);
+    assertEquals("two-sum", e.slug());
+    assertEquals(SlugResolver.Source.URL, e.slugSource());
+    assertFalse(e.slugDerived());
+    assertEquals(EntryStatus.OK, e.status());
+    assertFalse(Pipeline.hasCode(m, "W_SLUG_DERIVED"), Pipeline.codes(m)::toString);
+  }
+
+  @Test
   void difficultyRecognizedAndUnrecognized() {
     Manifest ok =
         Pipeline.process("# X\n" + URL + "Language: java\nDifficulty: Easy\n```java\na\n```\n");
