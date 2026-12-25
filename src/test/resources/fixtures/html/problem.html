@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — LeetCode problem mock</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: center;
+           padding: 8px 16px; border-bottom: 1px solid #ddd; }
+  #avatar { width: 28px; height: 28px; border-radius: 50%; background: #4b8b3b; }
+  main { padding: 16px; }
+  textarea { width: 100%; height: 220px; font-family: monospace; }
+  #lang { border: 1px solid #ccc; padding: 4px 8px; cursor: pointer; display: inline-block; }
+  #lang-options { display: none; list-style: none; padding: 0; margin: 4px 0;
+                  border: 1px solid #ccc; }
+  #lang-options.open { display: block; }
+  #lang-options li { padding: 4px 8px; cursor: pointer; }
+  #lang-options li:hover { background: #eef; }
+  button { padding: 6px 14px; margin-right: 8px; }
+  #submission-status { margin-top: 12px; font-weight: bold; }
+  #captcha { display: none; background: #fff3cd; border: 1px solid #ffda6a;
+             padding: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div id="user" data-e2e="user-avatar" title="signed-in marker"><div id="avatar"></div></div>
+  <button data-e2e="login-button" id="login-button">Log in</button>
+</header>
+
+<main>
+  <h1 data-e2e="problem-title" id="title">Problem</h1>
+  <div id="lang" data-e2e="lang-select"><span id="lang-label">Java</span></div>
+  <ul id="lang-options">
+    <li data-lang="Java">Java</li>
+    <li data-lang="C++">C++</li>
+    <li data-lang="C">C</li>
+    <li data-lang="C#">C#</li>
+    <li data-lang="Python3">Python3</li>
+    <li data-lang="JavaScript">JavaScript</li>
+    <li data-lang="TypeScript">TypeScript</li>
+    <li data-lang="Go">Go</li>
+    <li data-lang="Rust">Rust</li>
+    <li data-lang="Kotlin">Kotlin</li>
+    <li data-lang="Swift">Swift</li>
+    <li data-lang="PHP">PHP</li>
+    <li data-lang="Ruby">Ruby</li>
+    <li data-lang="Scala">Scala</li>
+    <li data-lang="Dart">Dart</li>
+  </ul>
+
+  <textarea data-e2e="code-editor" id="editor" spellcheck="false"></textarea>
+
+  <div style="margin-top: 12px;">
+    <button data-e2e="run-code" id="run">Run Code</button>
+    <button data-e2e="submit-code" id="submit">Submit</button>
+  </div>
+
+  <div data-e2e="submission-status" id="submission-status"></div>
+
+  <div data-e2e="captcha" id="captcha">
+    Security check required — automation must stop here and hand over to the human.
+  </div>
+</main>
+
+<script>
+  // URL-driven behaviour so one fixture serves every test scenario:
+  //   ?slug=two-sum        problem title
+  //   ?auth=out            hide signed-in marker, show login button (default: auth=in)
+  //   ?challenge=1         reveal the challenge box
+  //   ?verdict=Wrong%20Answer   submission verdict (default Accepted)
+  //   ?delay=800           ms delay before verdict appears (default 250)
+  //   ?runresult=...       run-code result line (default "Run Code Result: Accepted")
+  //   ?noproblem=1         render like a real 404 (no title, editor, or run/submit controls)
+  var q = new URLSearchParams(location.search);
+
+  if (q.get('noproblem') === '1') {
+    document.getElementById('title').remove();
+    document.getElementById('editor').remove();
+    document.getElementById('run').remove();
+    document.getElementById('submit').remove();
+  } else {
+    document.getElementById('title').textContent =
+      q.get('slug') ? q.get('slug') : 'Two Sum';
+  }
+
+  if (q.get('auth') === 'out') {
+    document.getElementById('user').style.display = 'none';
+  } else {
+    document.getElementById('login-button').style.display = 'none';
+  }
+
+  if (q.get('challenge') === '1') {
+    document.getElementById('captcha').style.display = 'block';
+  }
+
+  var langLabel = document.getElementById('lang-label');
+  var langOptions = document.getElementById('lang-options');
+  // ?langretry=1 swallows the FIRST dropdown click so the retry path is exercised.
+  var ignoreFirstOpen = q.get('langretry') === '1';
+  var openCount = 0;
+  document.getElementById('lang').addEventListener('click', function () {
+    openCount++;
+    document.getElementById('lang').setAttribute('data-opens', String(openCount));
+    if (ignoreFirstOpen && openCount === 1) return;
+    langOptions.classList.toggle('open');
+  });
+  // ?truncate=1 halves editor content on every input — forces a read-back mismatch.
+  if (q.get('truncate') === '1') {
+    document.getElementById('editor').addEventListener('input', function () {
+      if (this.value.length > 1) {
+        this.value = this.value.substring(0, Math.floor(this.value.length / 2));
+      }
+    });
+  }
+  langOptions.addEventListener('click', function (e) {
+    if (e.target.dataset.lang) {
+      langLabel.textContent = e.target.dataset.lang;
+      langOptions.classList.remove('open');
+    }
+  });
+
+  var statusEl = document.getElementById('submission-status'); // NB: never name this 'status' — window.status is a legacy string property!
+  var delay = parseInt(q.get('delay') || '250', 10);
+  var verdict = q.get('verdict') || 'Accepted';
+  var runResult = q.get('runresult') || 'Run Code Result: Accepted';
+
+  document.getElementById('run').addEventListener('click', function () {
+    statusEl.textContent = 'Running…';
+    setTimeout(function () { statusEl.textContent = runResult; }, delay);
+  });
+  document.getElementById('submit').addEventListener('click', function () {
+    if (q.get('auth') === 'out') {
+      statusEl.textContent = 'Please sign in before submitting.';
+      return;
+    }
+    statusEl.textContent = 'Pending…';
+    setTimeout(function () { statusEl.textContent = 'Submission Result: ' + verdict; }, delay);
+  });
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6f888810ab05489',t:'MTc5ODIwODkxNg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6f888810ab05489',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>

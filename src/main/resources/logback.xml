@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LeetMd logging (ARCHITECTURE.md §11, ADR-019).
+  - Rolling file: ${leetmd.log.dir} (set early by Main from AppDirectories; tests set it via surefire)
+  - Console: always (IDE / terminal feedback)
+  - Redaction: the 'msg' conversion word is REPLACED by RedactingConverter, so every message is
+    passed through Redaction.redact() before it reaches any appender (NFR-01). Do not switch
+    back to a %redact(...) composite: older logback 1.5.x renders everything after a custom
+    composite token as literal text (that bug was caught by LogPatternIntegrationTest).
+-->
+<configuration>
+  <conversionRule conversionWord="msg"
+                  class="com.leetmd.util.log.RedactingConverter"/>
+
+  <property name="LOG_DIR" value="${leetmd.log.dir:-${java.io.tmpdir}/leetmd/logs}"/>
+  <property name="PATTERN" value="%date{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"/>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>${PATTERN}</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>${LOG_DIR}/leetmd.log</file>
+    <append>true</append>
+    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+      <fileNamePattern>${LOG_DIR}/leetmd.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+      <maxFileSize>10MB</maxFileSize>
+      <maxHistory>5</maxHistory>
+      <totalSizeCap>50MB</totalSizeCap>
+    </rollingPolicy>
+    <encoder>
+      <pattern>${PATTERN}</pattern>
+    </encoder>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+    <appender-ref ref="FILE"/>
+  </root>
+
+  <logger name="com.leetmd" level="INFO"/>
+</configuration>

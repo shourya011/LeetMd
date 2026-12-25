@@ -1,0 +1,26 @@
+# Build output
+target/
+
+# Logs and local runtime data
+logs/
+*.log
+*.jsonl
+
+# Never commit browser session data (security rule)
+browser-profile/
+**/browser-profile/
+
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local tool installs (dev machine bootstrap, not project content)
+.tools/

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Submissions — fixture (read-only)</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  header { display: flex; justify-content: space-between; padding: 8px 16px;
+           border-bottom: 1px solid #ddd; }
+  #avatar { width: 28px; height: 28px; border-radius: 50%; background: #4b8b3b; }
+  table { border-collapse: collapse; margin: 16px; }
+  td, th { border: 1px solid #ccc; padding: 6px 12px; }
+  #captcha { display: none; background: #fff3cd; border: 1px solid #ffda6a;
+             padding: 12px; margin: 12px 16px; }
+  #empty { display: none; margin: 16px; color: #666; }
+</style>
+</head>
+<body>
+<header>
+  <div id="user" data-e2e="user-avatar"><div id="avatar"></div></div>
+  <button data-e2e="login-button">Log in</button>
+</header>
+
+<main>
+  <h1>Recent submissions</h1>
+
+  <div id="empty">No submissions yet.</div>
+
+  <table class="submissions-table" id="rows">
+    <tr data-e2e="submission-row">
+      <td data-e2e="submission-verdict">Accepted</td>
+      <td>Today, 10:02</td>
+      <td>Java</td>
+    </tr>
+    <tr data-e2e="submission-row">
+      <td>Wrong Answer</td>
+      <td>Today, 10:01</td>
+      <td>Java</td>
+    </tr>
+    <tr data-e2e="submission-row">
+      <td>Accepted</td>
+      <td>Yesterday</td>
+      <td>Java</td>
+    </tr>
+  </table>
+
+  <div data-e2e="captcha" id="captcha">
+    Security check required — automation must stop (read-only check aborts here).
+  </div>
+</main>
+
+<script>
+  // URL-driven variants:
+  //   ?empty=1          no submissions yet
+  //   ?auth=out         signed-out wall (login button, avatar hidden)
+  //   ?challenge=1      challenge marker visible
+  // Every click anywhere is counted — the read-only audit asserts it stays 0.
+  var q = new URLSearchParams(location.search);
+
+  if (q.get('empty') === '1') {
+    document.getElementById('rows').remove();
+    document.getElementById('empty').style.display = 'block';
+  }
+  if (q.get('auth') === 'out') {
+    document.getElementById('user').style.display = 'none';
+  } else {
+    document.querySelector('[data-e2e="login-button"]').style.display = 'none';
+  }
+  if (q.get('challenge') === '1') {
+    document.getElementById('captcha').style.display = 'block';
+  }
+
+  var clicks = 0;
+  document.addEventListener('click', function () { clicks++; });
+  window.__clickCount = function () { return clicks; };
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LeetCode problem (fallback language selector)</title>
+<style>#opts { display: none; } #opts.open { display: block; }</style>
+</head>
+<body>
+  <!-- Live-LeetCode shape: NO lang-select selector matches. The selector is a plain button
+       showing the CURRENT language (Python3); options are plain li text items. -->
+  <button id="langbtn" type="button">Python3</button>
+  <ul id="opts">
+    <li>Java</li>
+    <li>Python3</li>
+    <li>JavaScript</li>
+    <li>Go</li>
+  </ul>
+  <textarea data-e2e="code-editor" id="editor" spellcheck="false"></textarea>
+  <script>
+    var btn = document.getElementById('langbtn');
+    var opts = document.getElementById('opts');
+    btn.addEventListener('click', function () { opts.classList.toggle('open'); });
+    opts.querySelectorAll('li').forEach(function (li) {
+      li.addEventListener('click', function () {
+        btn.textContent = li.textContent;
+        opts.classList.remove('open');
+      });
+    });
+  </script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6f89ab00e7ebf12',t:'MTc5ODIwOTY2MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6f89ab00e7ebf12',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>

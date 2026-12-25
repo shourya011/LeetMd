@@ -1,0 +1,67 @@
+# LeetMd CI matrix (TASKS P11-5, ADR-022). Optional/P2 — authored here, exercised on GitHub.
+# No secrets are used: builds are public, artifacts are unsigned (signing = ADR-015, manual).
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Full verify (tests + spotless + JaCoCo gates)
+        run: mvn -B verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leetmd-jars-${{ matrix.os }}
+          path: target/leetmd-*.jar
+          if-no-files-found: error
+
+  package:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Install WiX 3.x (Windows exe bundling)
+        if: runner.os == 'Windows'
+        run: choco install wixtoolset -y --no-progress
+      - name: Linux — app-image tar.gz + deb
+        if: runner.os == 'Linux'
+        run: ./packaging/linux.sh
+      - name: Windows — per-user exe
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows.ps1
+      - name: macOS — dmg
+        if: runner.os == 'macOS'
+        run: ./packaging/macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leetmd-dist-${{ matrix.os }}
+          path: |
+            target/dist/*.tar.gz
+            target/dist/*.deb
+            target/dist/*.exe
+            target/dist/*.msi
+            target/dist/*.dmg
+          if-no-files-found: error

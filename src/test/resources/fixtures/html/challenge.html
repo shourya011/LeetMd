@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Challenge — fixture</title>
+</head>
+<body>
+  <h1 data-e2e="problem-title">two-sum</h1>
+  <div data-e2e="captcha" id="challenge">
+    Additional verification required (CAPTCHA-like). Automation must stop and hand over.
+  </div>
+  <button id="trap">Click inside challenge area</button>
+  <div id="click-count" data-clicks="0"></div>
+  <script>
+    // Proof-of-no-interaction: any click anywhere on this page is counted; the audit test
+    // asserts automation-driven runs leave the counter at 0.
+    document.addEventListener('click', function (e) {
+      var el = document.getElementById('click-count');
+      el.setAttribute('data-clicks', String(parseInt(el.getAttribute('data-clicks'), 10) + 1));
+    });
+  </script>
+</body>
+</html>
