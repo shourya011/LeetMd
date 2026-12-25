@@ -8,10 +8,14 @@ import java.time.Duration;
 /**
  * Editor interactions (TASKS P5-2, ADR-010 verification ladder).
  *
- * <p>Insertion ladder (first rung that round-trips wins): {@code fill} on textarea/input → focus +
- * {@code keyboard.insertText} (caret insertion, no clipboard) → clipboard write + paste. Every
- * attempt is verified by reading the code back and comparing — an unverified insert is an error,
- * never a silent success (NFR reliability; no fake implementations).
+ * <p>Insertion ladder (first rung that round-trips wins): Monaco model API {@code setValue} (when
+ * {@code window.monaco} is present — bypasses clipboard/focus/keyboard/auto-close entirely, the
+ * reliable path on macOS where synthetic paste often lands nowhere) → {@code fill} on
+ * textarea/input → clipboard write + paste → synthetic {@code ClipboardEvent} paste on the
+ * editor textarea → focus + {@code keyboard.insertText}. Every attempt is verified by polling
+ * the read-back until it matches — an unverified insert is an error, never a silent success
+ * (NFR reliability; no fake implementations). A rung whose read-back mismatches falls through
+ * to the next rung instead of failing the whole insert.
  *
  * <p>Selector candidates are fixture-verified; live Monaco/CodeMirror mapping is OQ-004.
  */
@@ -21,9 +25,11 @@ public final class EditorPage {
 
   /** Which ladder rung inserted the code (surfaced in logs/UI for honest reporting). */
   public enum InsertMethod {
+    MONACO_API,
     FILL,
-    INSERT_TEXT,
-    CLIPBOARD
+    CLIPBOARD,
+    PASTE_EVENT,
+    INSERT_TEXT
   }
 
   /**
@@ -287,22 +293,131 @@ public final class EditorPage {
       throw new PageInteractionException("Editor became unreachable: " + e.getMessage(), e);
     }
     boolean isTextArea = "textarea".equals(tag) || "input".equals(tag);
+    boolean monaco = hasMonaco(page);
 
-    if (isTextArea && tryFill(editor, code)) {
-      return verifyOrThrow(page, code, InsertMethod.FILL);
+    // Ladder: first rung whose read-back matches wins. A rung that "succeeds" (no exception)
+    // but whose read-back mismatches must NOT fail the insert — fall through to the next rung.
+    // (Live Mac failure: CLIPBOARD cleared the editor then pasted into the void, read back 0
+    // chars, and the old code threw immediately without ever trying insertText.)
+    java.util.List<String> failures = new java.util.ArrayList<>();
+
+    if (monaco) {
+      InsertMethod m =
+          tryRung(
+              page, code, InsertMethod.MONACO_API, failures, () -> tryMonacoApi(page, code));
+      if (m != null) {
+        return m;
+      }
+    }
+    if (isTextArea) {
+      // Plain textarea: fill is the reliable rung. Monaco's hidden textarea also matches
+      // "textarea" — fill there is unreliable on the live site, so on Monaco pages it is only
+      // reached after the model API above. Either way the read-back decides.
+      InsertMethod m =
+          tryRung(page, code, InsertMethod.FILL, failures, () -> tryFill(editor, code));
+      if (m != null) {
+        return m;
+      }
     }
     // Paste before insertText on rich editors (Monaco): a paste is a single edit, so
     // auto-closing brackets/quotes cannot corrupt the code the way per-character typing can.
-    if (tryClipboard(page, editor, code)) {
-      return verifyOrThrow(page, code, InsertMethod.CLIPBOARD);
+    InsertMethod clip =
+        tryRung(
+            page, code, InsertMethod.CLIPBOARD, failures, () -> tryClipboard(page, editor, code));
+    if (clip != null) {
+      return clip;
     }
-    if (tryInsertText(page, editor, code)) {
-      return verifyOrThrow(page, code, InsertMethod.INSERT_TEXT);
+    // Direct ClipboardEvent dispatch: bypasses OS clipboard permissions and the Cmd/Ctrl+V
+    // shortcut entirely (Monaco listens for 'paste' on its textarea). The fallback for the
+    // live macOS failure where the synthetic shortcut pasted into the void.
+    InsertMethod paste =
+        tryRung(
+            page,
+            code,
+            InsertMethod.PASTE_EVENT,
+            failures,
+            () -> tryPasteEvent(page, editor, code));
+    if (paste != null) {
+      return paste;
+    }
+    InsertMethod ins =
+        tryRung(
+            page,
+            code,
+            InsertMethod.INSERT_TEXT,
+            failures,
+            () -> tryInsertText(page, editor, code));
+    if (ins != null) {
+      return ins;
     }
     throw new PageInteractionException(
-        "Could not insert code with any ladder rung (fill/insertText/clipboard). The editor "
-            + "may be a non-text surface (canvas) or the page changed — see ADR-010; update "
-            + "Selectors/EditorPage after the live checklist.");
+        "Could not insert code with any ladder rung "
+            + "(monaco-api/fill/clipboard/paste-event/insertText). "
+            + "Per-rung read-back: ["
+            + String.join("; ", failures)
+            + "]. The editor may be a non-text surface (canvas) or the page changed — see ADR-010; "
+            + "update Selectors/EditorPage after the live checklist. Refusing to continue with "
+            + "unverified code — see ADR-010.");
+  }
+
+  /** One ladder rung: run the insert, then poll the read-back. Returns the method on match. */
+  private static InsertMethod tryRung(
+      Page page,
+      String code,
+      InsertMethod method,
+      java.util.List<String> failures,
+      java.util.function.BooleanSupplier insert) {
+    boolean inserted;
+    try {
+      inserted = insert.getAsBoolean();
+    } catch (RuntimeException e) {
+      failures.add(method + ": threw " + e.getClass().getSimpleName());
+      return null;
+    }
+    if (!inserted) {
+      failures.add(method + ": insert action failed");
+      return null;
+    }
+    String readBack = pollReadBack(page, code, Duration.ofSeconds(3));
+    if (code.equals(readBack)) {
+      return method;
+    }
+    failures.add(
+        method
+            + ": did not round-trip (read back "
+            + (readBack == null ? "unreadable" : readBack.length() + " chars")
+            + ", expected "
+            + code.length()
+            + ")");
+    return null;
+  }
+
+  /** Polls {@link #readCode} until it equals {@code code} or the deadline passes. */
+  private static String pollReadBack(Page page, String code, Duration timeout) {
+    long deadline = System.nanoTime() + timeout.toNanos();
+    String last = null;
+    while (System.nanoTime() < deadline) {
+      try {
+        last = readCode(page, Duration.ofSeconds(2));
+        if (code.equals(last)) {
+          return last;
+        }
+      } catch (PageInteractionException e) {
+        last = null;
+      }
+      try {
+        Thread.sleep(120);
+      } catch (InterruptedException ie) {
+        Thread.currentThread().interrupt();
+        return last;
+      }
+    }
+    try {
+      last = readCode(page, Duration.ofSeconds(2));
+    } catch (PageInteractionException ignored) {
+      // keep last value for diagnostics
+    }
+    return last;
   }
 
   /** Reads the current editor content (round-trip verification and P6-2 diffing). */
@@ -328,6 +443,71 @@ public final class EditorPage {
   }
 
   /**
+   * JS snippet defining {@code pickMonacoModel()}: the model of the first registered editor when
+   * available, else the largest model from {@code getModels()}. Read, clear and setValue must all
+   * pick the SAME model — picking differently was one way the template stayed behind / the read-back
+   * came from a model the insert never touched.
+   */
+  private static final String MONACO_PICK =
+      "function pickMonacoModel() { try {"
+          + " if (!window.monaco || !monaco.editor) return null;"
+          + " try { const eds = monaco.editor.getEditors ? monaco.editor.getEditors() : [];"
+          + " for (const ed of eds) { try { const m = ed && ed.getModel ? ed.getModel() : null;"
+          + " if (m) return m; } catch (e) {} } } catch (e) {}"
+          + " const models = monaco.editor.getModels ? monaco.editor.getModels() : [];"
+          + " let best = null; let bestLen = -1;"
+          + " for (const m of models) { try { const v = m.getValue(); const l = v ? v.length : 0;"
+          + " if (l > bestLen) { bestLen = l; best = m; } } catch (e) {} }"
+          + " return best; } catch (e) { return null; } }";
+
+  /** True when the page exposes a usable Monaco API with at least one editor/model. */
+  private static boolean hasMonaco(Page page) {
+    try {
+      Object v =
+          page.evaluate(
+              "() => { try { if (!window.monaco || !monaco.editor) return false;"
+                  + " const eds = monaco.editor.getEditors ? monaco.editor.getEditors() : [];"
+                  + " if (eds.length > 0) return true;"
+                  + " const ms = monaco.editor.getModels ? monaco.editor.getModels() : [];"
+                  + " return ms.length > 0; } catch (e) { return false; } }");
+      return Boolean.TRUE.equals(v);
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
+   * Monaco model-API rung: {@code model.setValue(code)} on the editor's own model. Bypasses
+   * clipboard permissions, OS paste shortcuts, DOM focus and bracket auto-close — every one of
+   * which can silently no-op on macOS. Read-back verification still applies.
+   */
+  private static boolean tryMonacoApi(Page page, String code) {
+    try {
+      Object ok =
+          page.evaluate(
+              "code => { try {"
+                  + MONACO_PICK
+                  + " const m = pickMonacoModel(); if (!m) return false;"
+                  + " m.setValue(code); return true; } catch (e) { return false; } }",
+              code);
+      if (!Boolean.TRUE.equals(ok)) {
+        return false;
+      }
+      // Give Monaco a tick to sync its view/textarea, then focus the editor for later steps.
+      try {
+        page.evaluate(
+            "() => { const ta = document.querySelector('.monaco-editor textarea');"
+                + " if (ta) ta.focus(); return true; }");
+      } catch (RuntimeException ignored) {
+        // focus is best-effort; the read-back decides whether this rung worked
+      }
+      return true;
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
    * Deletes existing editor content (e.g. the default Monaco template) before inserting. Primary
    * path is the Monaco model API (platform-independent — keyboard select-all is Cmd+A on macOS but
    * Ctrl+A elsewhere, and sending the wrong one silently clears nothing, which left the template in
@@ -337,10 +517,10 @@ public final class EditorPage {
     try {
       Object cleared =
           page.evaluate(
-              "() => { try { if (window.monaco && monaco.editor) { const models ="
-                  + " monaco.editor.getModels(); let best = null; for (const m of models) { const"
-                  + " v = m.getValue(); if (best === null || v.length > best.length) { best = m; }"
-                  + " if (best) { best.setValue(''); return true; } } } catch (e) {} return false; }");
+              "() => { try {"
+                  + MONACO_PICK
+                  + " const m = pickMonacoModel(); if (m) { m.setValue(''); return true; }"
+                  + " return false; } catch (e) { return false; } }");
       if (Boolean.TRUE.equals(cleared)) {
         return;
       }
@@ -360,21 +540,45 @@ public final class EditorPage {
   }
 
   /**
-   * Monaco read-back via the model API (largest model = the code editor). Returns null when the
-   * page has no {@code window.monaco} (plain textarea editors use the regular read path). Reading
-   * the DOM text of a Monaco surface would include line numbers/decorations and never match.
+   * Monaco read-back via the model API, using the same model {@link #tryMonacoApi} writes to.
+   * Returns null when the page has no {@code window.monaco} (plain textarea editors use the regular
+   * read path). Reading the DOM text of a Monaco surface would include line numbers/decorations and
+   * never match.
    */
   private static String readMonacoModel(Page page) {
     try {
       Object v =
           page.evaluate(
-              "() => { try { if (window.monaco && monaco.editor) { const models ="
-                  + " monaco.editor.getModels(); let best = null; for (const m of models) { const"
-                  + " val = m.getValue(); if (best === null || val.length > best.length) { best ="
-                  + " val; } } return best; } } catch (e) { return null; } return null; }");
+              "() => { try {"
+                  + MONACO_PICK
+                  + " const m = pickMonacoModel(); return m ? m.getValue() : null;"
+                  + " } catch (e) { return null; } }");
       return v == null ? null : v.toString();
     } catch (RuntimeException e) {
       return null;
+    }
+  }
+
+  /**
+   * Puts keyboard focus where Monaco actually listens: clicking the hidden {@code .inputarea}
+   * textarea can "succeed" without focusing the editor view, after which Cmd/Ctrl+V and insertText
+   * go nowhere (the live macOS 0-char read-back). Click best-effort, then JS-focus the real
+   * textarea inside the Monaco surface.
+   */
+  private static void focusEditor(Page page, Locator editor) {
+    try {
+      editor.click(new Locator.ClickOptions().setTimeout(2000));
+    } catch (RuntimeException ignored) {
+      // JS focus below is the reliable path; a failed click must not abort the rung
+    }
+    try {
+      page.evaluate(
+          "() => { const ta = document.querySelector('.monaco-editor textarea')"
+              + " || document.querySelector('.CodeMirror textarea')"
+              + " || document.querySelector('textarea');"
+              + " if (ta) { ta.focus(); return true; } return false; }");
+    } catch (RuntimeException ignored) {
+      // read-back verification decides whether focus actually worked
     }
   }
 
@@ -389,8 +593,9 @@ public final class EditorPage {
 
   private static boolean tryInsertText(Page page, Locator editor, String code) {
     try {
-      editor.click(new Locator.ClickOptions().setTimeout(3000));
+      focusEditor(page, editor);
       clearEditor(page);
+      focusEditor(page, editor);
       page.keyboard().insertText(code);
       return true;
     } catch (RuntimeException e) {
@@ -400,9 +605,16 @@ public final class EditorPage {
 
   private static boolean tryClipboard(Page page, Locator editor, String code) {
     try {
-      page.context().grantPermissions(java.util.List.of("clipboard-read", "clipboard-write"));
-      editor.click(new Locator.ClickOptions().setTimeout(3000));
+      // Permission grant is best-effort on its own: a failure here (e.g. API shape differs)
+      // must not abort the rung before focus/clear/write are even attempted.
+      try {
+        page.context().grantPermissions(java.util.List.of("clipboard-read", "clipboard-write"));
+      } catch (RuntimeException ignored) {
+        // writeText below still gets its chance; read-back verification decides
+      }
+      focusEditor(page, editor);
       clearEditor(page);
+      focusEditor(page, editor);
       page.evaluate("text => navigator.clipboard.writeText(text)", code);
       page.keyboard().press(primaryModifier() + "+V");
       return true;
@@ -411,19 +623,39 @@ public final class EditorPage {
     }
   }
 
-  private static InsertMethod verifyOrThrow(Page page, String code, InsertMethod method)
-      throws PageInteractionException {
-    String readBack = readCode(page, Duration.ofSeconds(5));
-    if (code.equals(readBack)) {
-      return method;
+  /**
+   * Synthetic paste rung: dispatch a {@code ClipboardEvent} carrying the code directly on the
+   * editor textarea. Monaco's own paste handler reads {@code clipboardData} and inserts it as a
+   * single edit — no OS clipboard permission, no Cmd/Ctrl+V shortcut translation, no per-character
+   * auto-close corruption. This is the rung that covers the live failure where the real shortcut
+   * paste landed nowhere (and where {@code window.monaco} may not even be exposed).
+   */
+  private static boolean tryPasteEvent(Page page, Locator editor, String code) {
+    try {
+      focusEditor(page, editor);
+      clearEditor(page);
+      Object ok =
+          page.evaluate(
+              "code => { try {"
+                  + " const ta = document.querySelector('.monaco-editor textarea')"
+                  + " || document.querySelector('.CodeMirror textarea')"
+                  + " || document.querySelector('textarea');"
+                  + " if (!ta) return false;"
+                  + " ta.focus();"
+                  + " try { ta.select(); } catch (e) {}"
+                  + " const dt = new DataTransfer();"
+                  + " dt.setData('text/plain', code);"
+                  + " const ev = new ClipboardEvent('paste',"
+                  + " { clipboardData: dt, bubbles: true, cancelable: true });"
+                  // dispatchEvent returns false when a handler preventDefault()s — and Monaco's
+                  // paste handler always does (it inserts the text itself). Report "dispatched"
+                  // instead, and let the read-back verification judge the rung.
+                  + " ta.dispatchEvent(ev); return true;"
+                  + " } catch (e) { return false; } }",
+              code);
+      return Boolean.TRUE.equals(ok);
+    } catch (RuntimeException e) {
+      return false;
     }
-    throw new PageInteractionException(
-        "Code insert via "
-            + method
-            + " did not round-trip (read back "
-            + readBack.length()
-            + " chars, expected "
-            + code.length()
-            + "). Refusing to continue with unverified code — see ADR-010.");
   }
 }

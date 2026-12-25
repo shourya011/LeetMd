@@ -114,8 +114,37 @@ class EditorPageTest {
       page.navigate(server.uri("/monaco-fake.html"));
       assertEquals("TEMPLATE", EditorPage.readCode(page, TIMEOUT), "reads the model, not the DOM");
       String code = "class Solution {}";
-      EditorPage.insertCode(page, code, TIMEOUT);
+      EditorPage.InsertMethod method = EditorPage.insertCode(page, code, TIMEOUT);
+      assertEquals(
+          EditorPage.InsertMethod.MONACO_API, method, "model setValue is the first rung on Monaco");
       assertEquals(code, EditorPage.readCode(page, TIMEOUT));
+    }
+  }
+
+  @Test
+  void fallsThroughToPasteEventWhenClipboardPasteLandsNowhere() throws Exception {
+    // Regression for the live macOS run r-20261225-204341-482: "Code insert via CLIPBOARD did
+    // not round-trip (read back 0 chars, expected 540)". The clipboard paste cleared the editor
+    // and pasted into the void, and the old ladder threw immediately instead of trying the next
+    // rung. In this fixture the Monaco model's setValue is a no-op and a trusted keyboard paste
+    // never reaches the model, so MONACO_API/FILL/CLIPBOARD must each fail read-back and the
+    // synthetic ClipboardEvent rung must win — a failed rung must never abort the whole insert.
+    try (var session = newSession()) {
+      Page page = session.page();
+      page.navigate(server.uri("/monaco-paste-fake.html"));
+      assertEquals("TEMPLATE", EditorPage.readCode(page, TIMEOUT), "reads the model, not the DOM");
+      String code =
+          "class Solution {\n"
+              + "    public int[] twoSum(int[] nums, int target) {\n"
+              + "        return new int[]{0, 1};\n"
+              + "    }\n"
+              + "}\n";
+      EditorPage.InsertMethod method = EditorPage.insertCode(page, code, TIMEOUT);
+      assertEquals(
+          EditorPage.InsertMethod.PASTE_EVENT,
+          method,
+          "insert must fall through failed rungs to the paste-event rung");
+      assertEquals(code, EditorPage.readCode(page, TIMEOUT), "exact round-trip via paste event");
     }
   }
 

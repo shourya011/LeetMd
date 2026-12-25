@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fake Monaco editor — paste-event only</title>
+<style>
+  textarea { width: 640px; height: 200px; font-family: monospace; }
+</style>
+</head>
+<body>
+  <!-- Models the live macOS failure: window.monaco exists but setValue on the returned model
+       does not reach the real editor (no-op here), a trusted keyboard paste (Ctrl/Cmd+V) lands
+       in the textarea without reaching the model, and only a synthetic 'paste' ClipboardEvent
+       dispatched on the textarea updates the model — exactly what Monaco's own paste handler
+       listens for. FILL/CLIPBOARD/MONACO_API must all misread-back and fall through to
+       PASTE_EVENT. -->
+  <div class="monaco-editor">
+    <textarea id="ta" class="inputarea" spellcheck="false"></textarea>
+  </div>
+  <script>
+    var modelValue = 'TEMPLATE';
+    document.getElementById('ta').addEventListener('paste', function (e) {
+      if (e.isTrusted) return; // real keyboard paste: browser inserts into textarea only
+      e.preventDefault();
+      var text = e.clipboardData.getData('text/plain');
+      modelValue = text;
+      e.target.value = text;
+    });
+    window.monaco = {
+      editor: {
+        getModels: function () {
+          return [{
+            getValue: function () { return modelValue; },
+            getLanguageId: function () { return 'java'; },
+            setValue: function (v) { /* broken on purpose: never reaches the real model */ }
+          }];
+        }
+      }
+    };
+  </script>
+</body>
+</html>
