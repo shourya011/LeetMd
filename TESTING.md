@@ -223,6 +223,7 @@ All against fixtures; **never real credentials** (TESTING principle 1).
 | ERR-13 | **Interrupted submission** — kill between INTENT and RESULT (simulated) | restart → recovery finds dangling intent → `INTERRUPTED` → user-confirmation flow; **no automatic resubmit** |
 | ERR-14 | Interrupted submission, user chooses "re-submit" | re-enters full gate flow (confirmation + fresh intent record) |
 | ERR-15 | Unexpected exception in orchestrator | global handler: `Unknown Error` for that problem, run continues if safe, ERROR logged with context |
+| ERR-16 | **Live-style verdict panel** (fixture `live-verdict.html`: no verdict selector exists; verdict is plain panel text) | text-scan fallback detects Accepted / Wrong Answer / Time Limit Exceeded / Compilation Error and maps via `VerdictReader` — regression: selector-only detection timed out at 120 s and misreported live Accepted submissions as `Submission Failed` |
 
 **P10-5 kill -9 drill — executed 2026-12-24 (dev OS, scripted, fixture run):**
 procedure `drill.sh` + harness `P105Drill` (`/tmp/p105/`) against `fixtures/md/valid-two-problem.md`.

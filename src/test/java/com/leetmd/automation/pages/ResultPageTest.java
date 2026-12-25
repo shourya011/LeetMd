@@ -70,6 +70,42 @@ class ResultPageTest {
     }
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "Accepted,ACCEPTED",
+    "'Wrong Answer',WRONG_ANSWER",
+    "'Time Limit Exceeded',TIME_LIMIT_EXCEEDED",
+    "'Compilation Error',COMPILATION_ERROR"
+  })
+  void liveVerdictIsDetectedByTextScan(String verdictParam, String expectedVerdict)
+      throws Exception {
+    // Regression (live run 2026-12-25): on real LeetCode there is no [data-e2e='verdict'] /
+    // #submission-status element — the verdict is plain panel text ("Accepted 28/28 testcases
+    // passed"). Selector-only detection timed out after 120 s and misreported Accepted
+    // submissions as Submission Failed. The fixture has NO verdict selector by design.
+    try (var session = newSession()) {
+      Page page = session.page();
+      String enc = verdictParam.replace(" ", "%20");
+      page.navigate(server.uri("/live-verdict.html?verdict=" + enc + "&delay=400"));
+      ResultPage.clickSubmit(page, Duration.ofSeconds(5));
+      String text =
+          ResultPage.awaitVerdictText(page, Duration.ofMillis(100), Duration.ofSeconds(15));
+      assertTrue(
+          text.contains(verdictParam), "terminal verdict text detected via scan: '" + text + "'");
+      assertEquals(Verdict.valueOf(expectedVerdict), VerdictReader.read(text), "raw=" + text);
+    }
+  }
+
+  @Test
+  void liveRunOutputIsDetectedByTextScan() throws Exception {
+    try (var session = newSession()) {
+      Page page = session.page();
+      page.navigate(server.uri("/live-verdict.html?verdict=Accepted&delay=300"));
+      String out = ResultPage.runCode(page, Duration.ofSeconds(5), Duration.ofSeconds(10));
+      assertEquals(Verdict.ACCEPTED, VerdictReader.read(out), "raw run output: " + out);
+    }
+  }
+
   @Test
   void submitButtonMissingIsDefiniteNoClickError() throws Exception {
     try (var session = newSession()) {

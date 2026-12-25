@@ -12,8 +12,16 @@ import java.util.function.LongSupplier;
  * Run/submit/verdict interactions (TASKS P7-1/P7-3/P7-4).
  *
  * <p>{@link #awaitVerdictText} polls the verdict area (default 1.5 s / 120 s from RunConfig) and
- * ignores in-progress texts ("Pending", "Judging", …) until a terminal verdict appears or the
- * timeout returns blank — blank maps to SUBMISSION_FAILED via {@code VerdictReader}.
+ * ignores in-progress texts ("Pending", "Judging", …) until a terminal verdict text is observed
+ * on two consecutive polls (stability guard vs. a stale verdict still showing from a prior Run),
+ * or the timeout returns blank — blank maps to SUBMISSION_FAILED via {@code VerdictReader}.
+ *
+ * <p>Verdict lookup tries the {@code Selectors.VERDICT} candidates first (fixtures), then falls
+ * back to a live text scan: the smallest visible element containing a terminal verdict phrase
+ * ("Accepted", "Wrong Answer", …). Live LeetCode exposes no stable verdict selector (the {@code
+ * data-e2e} candidates are fixture guesses), so the scan is what makes real runs detectable —
+ * without it, Accepted submissions timed out after 120 s and were misreported as Submission
+ * Failed (live run, 2026-12-25).
  */
 public final class ResultPage {
 
@@ -85,10 +93,19 @@ public final class ResultPage {
       Page page, Duration pollInterval, Duration timeout, LongSupplier nanoTime, Sleeper sleeper)
       throws PageInteractionException {
     long deadline = nanoTime.getAsLong() + timeout.toNanos();
+    // Stability guard: a terminal text must be seen on two consecutive polls. Right after the
+    // submit click the panel can briefly still show the previous Run's verdict ("Accepted"
+    // from run-before-submit) — returning that instantly would misreport the submission.
+    String lastTerminal = null;
     while (true) {
       String text = currentVerdictText(page);
       if (text != null && !text.isBlank() && !isInProgress(text)) {
-        return text;
+        if (text.equals(lastTerminal)) {
+          return text; // stable across consecutive polls -> the submit's own verdict
+        }
+        lastTerminal = text;
+      } else {
+        lastTerminal = null;
       }
       if (nanoTime.getAsLong() >= deadline) {
         return ""; // timeout → VerdictReader maps blank to SUBMISSION_FAILED
@@ -117,7 +134,8 @@ public final class ResultPage {
   /**
    * Current verdict-area text, null when no verdict element exists. Uses {@code textContent} via
    * evaluate (not innerText) so an empty, zero-height status box reads instantly instead of waiting
-   * out a visibility timeout on every poll.
+   * out a visibility timeout on every poll. When no {@code Selectors.VERDICT} candidate yields
+   * text (the live page), falls back to {@link #scanPageForVerdictText}.
    */
   static String currentVerdictText(Page page) {
     for (String sel : Selectors.VERDICT) {
@@ -134,8 +152,49 @@ public final class ResultPage {
         // element mid-replacement — try the next candidate
       }
     }
-    return null;
+    return scanPageForVerdictText(page);
   }
+
+  /**
+   * Live-page verdict scan: the shortest visible element text (≤200 chars, outside the editor /
+   * code blocks) containing a terminal verdict phrase, or null. Shortest wins so a verdict tab
+   * or heading ("Accepted") beats any large container that merely contains it. Case-sensitive
+   * phrases avoid matching lowercase prose mentions in the problem description.
+   */
+  private static String scanPageForVerdictText(Page page) {
+    try {
+      Object v = page.evaluate(VERDICT_SCAN_JS);
+      if (v == null) {
+        return null;
+      }
+      String text = v.toString().trim();
+      return text.isEmpty() ? null : text;
+    } catch (RuntimeException e) {
+      return null; // page mid-navigation — next poll retries
+    }
+  }
+
+  private static final String VERDICT_SCAN_JS =
+      """
+      () => {
+        const phrases = ['Accepted', 'Wrong Answer', 'Time Limit Exceeded', 'Memory Limit Exceeded', 'Runtime Error', 'Compilation Error', 'Compile Error', 'Output Limit Exceeded', 'Internal Error'];
+        let best = null;
+        const els = document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, li, button');
+        for (const el of els) {
+          if (el.closest && el.closest('.monaco-editor, .CodeMirror, pre, textarea')) continue;
+          const t = (el.textContent || '').trim();
+          if (!t || t.length > 200) continue;
+          let hit = false;
+          for (const p of phrases) { if (t.includes(p)) { hit = true; break; } }
+          if (!hit) continue;
+          if (!el.getClientRects || el.getClientRects().length === 0) continue;
+          const cs = window.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+          if (best === null || t.length < best.length) best = t;
+        }
+        return best;
+      }
+      """;
 
   private static void sleepQuietly(long ms) {
     try {

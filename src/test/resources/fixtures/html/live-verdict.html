@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fixture — live-style verdict panel (no known verdict selector)</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; border-bottom: 1px solid #ddd; }
+  #avatar { width: 28px; height: 28px; border-radius: 50%; background: #4b8b3b; }
+  main { padding: 16px; }
+  textarea { width: 100%; height: 160px; font-family: monospace; }
+  #lang { border: 1px solid #ccc; padding: 4px 8px; cursor: pointer; display: inline-block; }
+  button { padding: 6px 14px; margin-right: 8px; }
+  #result-panel { border: 1px solid #ddd; margin-top: 12px; padding: 10px; }
+  .verdict-tab { display: inline-block; border: 1px solid #bbb; padding: 2px 8px; margin-right: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <div id="user" data-e2e="user-avatar" title="signed-in marker"><div id="avatar"></div></div>
+</header>
+
+<main>
+  <h1 data-e2e="problem-title" id="title">Two Sum</h1>
+  <div id="lang"><span id="lang-label">Java</span></div>
+
+  <!-- NOTE: deliberately NO [data-e2e='submission-status'], no [data-e2e='verdict'], no
+       #submission-status anywhere in this page. The verdict exists only as plain panel text,
+       exactly like live LeetCode. Detection must use the text scan fallback. -->
+  <textarea id="editor" spellcheck="false"></textarea>
+
+  <div style="margin-top: 12px;">
+    <button id="run">Run Code</button>
+    <button id="submit">Submit</button>
+  </div>
+
+  <div id="result-panel">
+    <div><span class="verdict-tab">Testcase</span><span class="verdict-tab">Test Result</span></div>
+    <div id="live-status"></div>
+  </div>
+</main>
+
+<script>
+  // URL-driven behaviour:
+  //   ?verdict=Wrong%20Answer   terminal verdict text (default Accepted with testcase detail)
+  //   ?delay=800                ms delay before the terminal verdict (default 500)
+  var q = new URLSearchParams(location.search);
+  var delay = parseInt(q.get('delay') || '500', 10);
+  var verdict = q.get('verdict') || 'Accepted';
+  var statusEl = document.getElementById('live-status');
+  var panelEl = document.getElementById('result-panel');
+
+  document.getElementById('run').addEventListener('click', function () {
+    statusEl.textContent = 'Running\u2026';
+    setTimeout(function () { statusEl.textContent = 'Run Code Result: ' + verdict; }, delay);
+  });
+  document.getElementById('submit').addEventListener('click', function () {
+    statusEl.textContent = 'Judging\u2026';
+    setTimeout(function () {
+      statusEl.textContent =
+        verdict === 'Accepted' ? 'Accepted 28 / 28 testcases passed' : verdict;
+      var tab = document.createElement('span');
+      tab.className = 'verdict-tab';
+      tab.textContent = verdict;
+      panelEl.appendChild(tab);
+    }, delay);
+  });
+</script>
+</body>
+</html>
