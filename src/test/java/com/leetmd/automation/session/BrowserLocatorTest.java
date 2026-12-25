@@ -57,8 +57,7 @@ class BrowserLocatorTest {
   @Test
   void findReturnsFirstExistingCandidate() {
     Path expected = Path.of("/usr/bin/google-chrome-stable");
-    Optional<Path> found =
-        BrowserLocator.find("chrome", "Linux", Map.of(), expected::equals);
+    Optional<Path> found = BrowserLocator.find("chrome", "Linux", Map.of(), expected::equals);
     assertTrue(found.isPresent());
     assertEquals(expected, found.orElseThrow());
   }
