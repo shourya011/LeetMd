@@ -1,0 +1,2 @@
+{"v":1,"ts":"2026-12-24T10:00:00Z","runId":"r-20261224-100000","sourceFile":"problems.md","slug":"two-sum","lang":"java","codeSha256":"ab12","attempt":1,"state":"INTENT_RECORDED","verdict":null,"durationMs":null,"note":null}
+{"v":1,"ts":"2026-12-24T10:00:29Z","runId":"r-20261224-100000","sourceFile":"problems.md","slug":"two-sum","lang":"java","codeSha256":"ab12","attempt":1,"state":"RESULT","verdict":"ACCEPTED","durationMs":8421,"note":null}

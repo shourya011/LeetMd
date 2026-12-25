@@ -56,11 +56,11 @@ class BrowserLocatorTest {
 
   @Test
   void findReturnsFirstExistingCandidate() {
-    // Inject existence by choosing a channel/OS whose first candidate we can verify exists or
-    // not on this machine — use Files::exists semantics via find() on a real path:
-    Optional<Path> found = BrowserLocator.find("chrome", "Linux", Map.of());
-    // On this build machine no system Chrome exists → empty (bundled chromium is the fallback)
-    assertFalse(found.isPresent(), "unexpected system chrome: " + found);
+    Path expected = Path.of("/usr/bin/google-chrome-stable");
+    Optional<Path> found =
+        BrowserLocator.find("chrome", "Linux", Map.of(), expected::equals);
+    assertTrue(found.isPresent());
+    assertEquals(expected, found.orElseThrow());
   }
 
   @Test
